@@ -1,0 +1,961 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Temple Runner - 神庙跑酷</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #ffffff;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+
+        #gameContainer {
+            background: #ffffff;
+            border-radius: 20px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.1);
+            padding: 20px;
+            position: relative;
+        }
+
+        #gameCanvas {
+            display: block;
+            border-radius: 10px;
+            background: linear-gradient(135deg, #e0f7fa 0%, #b2ebf2 100%);
+        }
+
+        .ui-overlay {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            right: 20px;
+            pointer-events: none;
+        }
+
+        .score-display {
+            background: rgba(255, 255, 255, 0.9);
+            padding: 10px 20px;
+            border-radius: 10px;
+            font-size: 18px;
+            font-weight: bold;
+            color: #333;
+            display: inline-block;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+        }
+
+        .menu-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(255, 255, 255, 0.95);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            border-radius: 20px;
+        }
+
+        .menu-overlay.hidden {
+            display: none;
+        }
+
+        h1 {
+            font-size: 48px;
+            color: #00838f;
+            margin-bottom: 20px;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.1);
+        }
+
+        .menu-buttons {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .btn {
+            padding: 15px 40px;
+            font-size: 20px;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            background: linear-gradient(135deg, #00bcd4 0%, #00838f 100%);
+            color: white;
+            font-weight: bold;
+            transition: transform 0.2s, box-shadow 0.2s;
+            box-shadow: 0 4px 15px rgba(0, 188, 212, 0.3);
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(0, 188, 212, 0.4);
+        }
+
+        .btn:active {
+            transform: translateY(0);
+        }
+
+        .controls-info {
+            margin-top: 30px;
+            text-align: center;
+            color: #666;
+            line-height: 1.8;
+        }
+
+        .game-over-stats {
+            text-align: center;
+            margin-bottom: 20px;
+            font-size: 24px;
+            color: #333;
+        }
+
+        .sound-toggle {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(255, 255, 255, 0.9);
+            border: none;
+            padding: 10px 15px;
+            border-radius: 10px;
+            cursor: pointer;
+            font-size: 24px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+            transition: transform 0.2s;
+        }
+
+        .sound-toggle:hover {
+            transform: scale(1.1);
+        }
+
+        @media (max-width: 900px) {
+            #gameContainer {
+                padding: 10px;
+            }
+
+            h1 {
+                font-size: 32px;
+            }
+
+            .btn {
+                padding: 12px 30px;
+                font-size: 18px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <canvas id="gameCanvas" width="800" height="600"></canvas>
+
+        <!-- Score Display -->
+        <div class="ui-overlay" id="scoreDisplay" style="display: none;">
+            <div class="score-display">
+                分数: <span id="currentScore">0</span> |
+                最高分: <span id="highScore">0</span>
+            </div>
+        </div>
+
+        <!-- Sound Toggle -->
+        <button class="sound-toggle" id="soundToggle">🔊</button>
+
+        <!-- Start Menu -->
+        <div class="menu-overlay" id="startMenu">
+            <h1>🏃 Temple Runner</h1>
+            <div class="menu-buttons">
+                <button class="btn" onclick="game.start()">开始游戏</button>
+                <button class="btn" onclick="location.href='about.html'">关于</button>
+            </div>
+            <div class="controls-info">
+                <p>⬅️ ➡️ 左右移动 | ⬆️ 跳跃 | ⬇️ 滑行</p>
+                <p>空格键 暂停 | ESC 返回菜单</p>
+            </div>
+        </div>
+
+        <!-- Game Over Menu -->
+        <div class="menu-overlay hidden" id="gameOverMenu">
+            <h1>游戏结束</h1>
+            <div class="game-over-stats">
+                <p>你的分数: <span id="finalScore">0</span></p>
+                <p>最高分: <span id="finalHighScore">0</span></p>
+            </div>
+            <div class="menu-buttons">
+                <button class="btn" onclick="game.restart()">再来一次</button>
+                <button class="btn" onclick="game.showMenu()">返回菜单</button>
+            </div>
+        </div>
+
+        <!-- Pause Menu -->
+        <div class="menu-overlay hidden" id="pauseMenu">
+            <h1>已暂停</h1>
+            <div class="menu-buttons">
+                <button class="btn" onclick="game.resume()">继续游戏</button>
+                <button class="btn" onclick="game.showMenu()">返回菜单</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==================== 游戏配置 ====================
+        const CONFIG = {
+            LANE_COUNT: 3,
+            CANVAS_WIDTH: 800,
+            CANVAS_HEIGHT: 600,
+            PLAYER_SIZE: 40,
+            BASE_SPEED: 5,
+            MAX_SPEED: 15,
+            SPEED_INCREMENT: 0.001,
+            LANE_WIDTH: 120,
+            FOCAL_LENGTH: 300,
+            HORIZON_Y: 200,
+            GRAVITY: 0.8,
+            JUMP_FORCE: 15,
+            COIN_VALUE: 10
+        };
+
+        // ==================== 游戏状态 ====================
+        const GameState = {
+            MENU: 'menu',
+            PLAYING: 'playing',
+            PAUSED: 'paused',
+            GAME_OVER: 'gameOver'
+        };
+
+        // ==================== 音频管理器 ====================
+        class AudioManager {
+            constructor() {
+                this.enabled = true;
+                this.bgmVolume = 0.3;
+                this.sfxVolume = 0.5;
+                this.audioContext = null;
+                this.bgmSource = null;
+                this.sounds = {};
+                this.initialized = false;
+            }
+
+            init() {
+                if (this.initialized) return;
+                try {
+                    this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                    this.initialized = true;
+                    this.loadSounds();
+                } catch (e) {
+                    console.warn('Web Audio API not supported');
+                }
+            }
+
+            loadSounds() {
+                // 使用程序生成的音效
+                this.sounds.jump = this.generateTone(440, 0.1, 'square');
+                this.sounds.slide = this.generateTone(220, 0.15, 'sawtooth');
+                this.sounds.coin = this.generateTone(880, 0.1, 'sine');
+                this.sounds.crash = this.generateNoise(0.3);
+                this.sounds.gameover = this.generateTone(150, 0.5, 'sawtooth');
+            }
+
+            generateTone(frequency, duration, type) {
+                const sampleRate = 44100;
+                const numSamples = duration * sampleRate;
+                const buffer = this.audioContext.createBuffer(1, numSamples, sampleRate);
+                const data = buffer.getChannelData(0);
+
+                for (let i = 0; i < numSamples; i++) {
+                    const t = i / sampleRate;
+                    const envelope = Math.exp(-t * 10);
+                    data[i] = Math.sin(2 * Math.PI * frequency * t) * envelope * 0.3;
+                }
+
+                return buffer;
+            }
+
+            generateNoise(duration) {
+                const sampleRate = 44100;
+                const numSamples = duration * sampleRate;
+                const buffer = this.audioContext.createBuffer(1, numSamples, sampleRate);
+                const data = buffer.getChannelData(0);
+
+                for (let i = 0; i < numSamples; i++) {
+                    data[i] = (Math.random() * 2 - 1) * 0.3;
+                }
+
+                return buffer;
+            }
+
+            playSound(soundName) {
+                if (!this.enabled || !this.initialized) return;
+
+                try {
+                    const buffer = this.sounds[soundName];
+                    if (!buffer) return;
+
+                    const source = this.audioContext.createBufferSource();
+                    const gainNode = this.audioContext.createGain();
+
+                    source.buffer = buffer;
+                    gainNode.gain.value = this.sfxVolume;
+
+                    source.connect(gainNode);
+                    gainNode.connect(this.audioContext.destination);
+
+                    source.start(0);
+                } catch (e) {
+                    console.warn('Error playing sound:', e);
+                }
+            }
+
+            playBGM() {
+                // 简单的循环背景旋律
+                if (!this.enabled || !this.initialized) return;
+
+                try {
+                    const playNote = (freq, time, duration) => {
+                        const osc = this.audioContext.createOscillator();
+                        const gain = this.audioContext.createGain();
+
+                        osc.frequency.value = freq;
+                        osc.type = 'sine';
+
+                        gain.gain.setValueAtTime(0, time);
+                        gain.gain.linearRampToValueAtTime(this.bgmVolume * 0.1, time + 0.05);
+                        gain.gain.linearRampToValueAtTime(0, time + duration);
+
+                        osc.connect(gain);
+                        gain.connect(this.audioContext.destination);
+
+                        osc.start(time);
+                        osc.stop(time + duration);
+                    };
+
+                    const melody = [262, 294, 330, 349, 392, 440, 494, 523];
+                    let noteIndex = 0;
+
+                    this.bgmInterval = setInterval(() => {
+                        if (this.enabled && this.audioContext.state === 'running') {
+                            const now = this.audioContext.currentTime;
+                            playNote(melody[noteIndex % melody.length], now, 0.3);
+                            noteIndex++;
+                        }
+                    }, 400);
+                } catch (e) {
+                    console.warn('Error playing BGM:', e);
+                }
+            }
+
+            stopBGM() {
+                if (this.bgmInterval) {
+                    clearInterval(this.bgmInterval);
+                    this.bgmInterval = null;
+                }
+            }
+
+            toggle() {
+                this.enabled = !this.enabled;
+                return this.enabled;
+            }
+
+            playJump() { this.playSound('jump'); }
+            playSlide() { this.playSound('slide'); }
+            playCoin() { this.playSound('coin'); }
+            playCrash() { this.playSound('crash'); }
+            playGameOver() { this.playSound('gameover'); }
+        }
+
+        // ==================== 玩家类 ====================
+        class Player {
+            constructor() {
+                this.reset();
+            }
+
+            reset() {
+                this.lane = 1; // 0: 左, 1: 中, 2: 右
+                this.targetLane = 1;
+                this.x = 0;
+                this.y = 0;
+                this.z = 100;
+                this.width = CONFIG.PLAYER_SIZE;
+                this.height = CONFIG.PLAYER_SIZE * 1.5;
+                this.velocityY = 0;
+                this.isJumping = false;
+                this.isSliding = false;
+                this.slideTimer = 0;
+                this.laneTransition = 0;
+            }
+
+            update(deltaTime) {
+                // 车道平滑移动
+                const targetX = (this.targetLane - 1) * CONFIG.LANE_WIDTH;
+                this.laneTransition += deltaTime * 0.01;
+                this.x = this.x + (targetX - this.x) * 0.15;
+
+                if (Math.abs(this.x - targetX) < 1) {
+                    this.lane = this.targetLane;
+                }
+
+                // 跳跃物理
+                if (this.isJumping) {
+                    this.y += this.velocityY;
+                    this.velocityY -= CONFIG.GRAVITY;
+
+                    if (this.y <= 0) {
+                        this.y = 0;
+                        this.isJumping = false;
+                        this.velocityY = 0;
+                    }
+                }
+
+                // 滑行计时
+                if (this.isSliding) {
+                    this.slideTimer -= deltaTime;
+                    if (this.slideTimer <= 0) {
+                        this.isSliding = false;
+                        this.height = CONFIG.PLAYER_SIZE * 1.5;
+                    }
+                }
+            }
+
+            moveLeft() {
+                if (this.targetLane > 0) {
+                    this.targetLane--;
+                }
+            }
+
+            moveRight() {
+                if (this.targetLane < CONFIG.LANE_COUNT - 1) {
+                    this.targetLane++;
+                }
+            }
+
+            jump() {
+                if (!this.isJumping && !this.isSliding) {
+                    this.isJumping = true;
+                    this.velocityY = CONFIG.JUMP_FORCE;
+                }
+            }
+
+            slide() {
+                if (!this.isJumping && !this.isSliding) {
+                    this.isSliding = true;
+                    this.slideTimer = 500; // 500ms
+                    this.height = CONFIG.PLAYER_SIZE * 0.6;
+                }
+            }
+
+            getBounds() {
+                return {
+                    left: this.x - this.width / 2,
+                    right: this.x + this.width / 2,
+                    top: this.y,
+                    bottom: this.y + this.height
+                };
+            }
+        }
+
+        // ==================== 障碍物类 ====================
+        class Obstacle {
+            constructor(z, lane, type) {
+                this.z = z;
+                this.lane = lane;
+                this.type = type; // 'barrier', 'beam', 'pit'
+                this.width = 80;
+                this.height = type === 'beam' ? 30 : 60;
+                this.passed = false;
+            }
+
+            update(speed) {
+                this.z -= speed;
+            }
+
+            getBounds() {
+                const x = (this.lane - 1) * CONFIG.LANE_WIDTH;
+                return {
+                    left: x - this.width / 2,
+                    right: x + this.width / 2,
+                    top: this.type === 'beam' ? 50 : 0,
+                    bottom: this.height
+                };
+            }
+
+            checkCollision(player) {
+                if (this.passed) return false;
+
+                const pb = player.getBounds();
+                const ob = this.getBounds();
+
+                // 简化的碰撞检测
+                if (this.z < 20 && this.z > -20 && player.lane === this.lane) {
+                    if (this.type === 'barrier') {
+                        // 路障需要跳跃
+                        return player.y < this.height;
+                    } else if (this.type === 'beam') {
+                        // 横梁需要滑行
+                        return !player.isSliding && player.y + player.height > ob.top;
+                    } else if (this.type === 'pit') {
+                        // 坑洞，只能躲避
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+        }
+
+        // ==================== 金币类 ====================
+        class Coin {
+            constructor(z, lane) {
+                this.z = z;
+                this.lane = lane;
+                this.size = 20;
+                this.collected = false;
+                this.rotation = 0;
+            }
+
+            update(speed, deltaTime) {
+                this.z -= speed;
+                this.rotation += deltaTime * 0.005;
+            }
+
+            checkCollection(player) {
+                if (this.collected) return false;
+
+                if (this.z < 30 && this.z > -30 && player.lane === this.lane) {
+                    this.collected = true;
+                    return true;
+                }
+
+                return false;
+            }
+        }
+
+        // ==================== 主游戏类 ====================
+        class Game {
+            constructor() {
+                this.canvas = document.getElementById('gameCanvas');
+                this.ctx = this.canvas.getContext('2d');
+                this.state = GameState.MENU;
+                this.player = new Player();
+                this.obstacles = [];
+                this.coins = [];
+                this.score = 0;
+                this.highScore = this.loadHighScore();
+                this.speed = CONFIG.BASE_SPEED;
+                this.distance = 0;
+                this.lastTime = 0;
+                this.audioManager = new AudioManager();
+
+                this.setupEventListeners();
+                this.showMenu();
+            }
+
+            setupEventListeners() {
+                // 键盘控制
+                document.addEventListener('keydown', (e) => {
+                    if (this.state !== GameState.PLAYING) return;
+
+                    switch(e.key) {
+                        case 'ArrowLeft':
+                        case 'a':
+                        case 'A':
+                            this.player.moveLeft();
+                            break;
+                        case 'ArrowRight':
+                        case 'd':
+                        case 'D':
+                            this.player.moveRight();
+                            break;
+                        case 'ArrowUp':
+                        case 'w':
+                        case 'W':
+                        case ' ':
+                            this.player.jump();
+                            this.audioManager.playJump();
+                            break;
+                        case 'ArrowDown':
+                        case 's':
+                        case 'S':
+                            this.player.slide();
+                            this.audioManager.playSlide();
+                            break;
+                        case 'Escape':
+                            this.pause();
+                            break;
+                    }
+
+                    e.preventDefault();
+                });
+
+                // 音效开关
+                document.getElementById('soundToggle').addEventListener('click', () => {
+                    const enabled = this.audioManager.toggle();
+                    document.getElementById('soundToggle').textContent = enabled ? '🔊' : '🔇';
+                });
+
+                // 触摸控制
+                let touchStartX = 0;
+                let touchStartY = 0;
+
+                this.canvas.addEventListener('touchstart', (e) => {
+                    touchStartX = e.touches[0].clientX;
+                    touchStartY = e.touches[0].clientY;
+                });
+
+                this.canvas.addEventListener('touchend', (e) => {
+                    if (this.state !== GameState.PLAYING) return;
+
+                    const touchEndX = e.changedTouches[0].clientX;
+                    const touchEndY = e.changedTouches[0].clientY;
+                    const dx = touchEndX - touchStartX;
+                    const dy = touchEndY - touchStartY;
+
+                    if (Math.abs(dx) > Math.abs(dy)) {
+                        if (dx > 30) {
+                            this.player.moveRight();
+                        } else if (dx < -30) {
+                            this.player.moveLeft();
+                        }
+                    } else {
+                        if (dy < -30) {
+                            this.player.jump();
+                            this.audioManager.playJump();
+                        } else if (dy > 30) {
+                            this.player.slide();
+                            this.audioManager.playSlide();
+                        }
+                    }
+                });
+            }
+
+            start() {
+                this.audioManager.init();
+                this.reset();
+                this.state = GameState.PLAYING;
+
+                document.getElementById('startMenu').classList.add('hidden');
+                document.getElementById('scoreDisplay').style.display = 'block';
+                document.getElementById('gameOverMenu').classList.add('hidden');
+
+                this.audioManager.playBGM();
+                this.lastTime = performance.now();
+                this.gameLoop(this.lastTime);
+            }
+
+            reset() {
+                this.player.reset();
+                this.obstacles = [];
+                this.coins = [];
+                this.score = 0;
+                this.distance = 0;
+                this.speed = CONFIG.BASE_SPEED;
+                this.updateScoreDisplay();
+            }
+
+            restart() {
+                this.start();
+            }
+
+            pause() {
+                if (this.state === GameState.PLAYING) {
+                    this.state = GameState.PAUSED;
+                    document.getElementById('pauseMenu').classList.remove('hidden');
+                    this.audioManager.stopBGM();
+                }
+            }
+
+            resume() {
+                if (this.state === GameState.PAUSED) {
+                    this.state = GameState.PLAYING;
+                    document.getElementById('pauseMenu').classList.add('hidden');
+                    this.audioManager.playBGM();
+                    this.lastTime = performance.now();
+                    this.gameLoop(this.lastTime);
+                }
+            }
+
+            showMenu() {
+                this.state = GameState.MENU;
+                document.getElementById('startMenu').classList.remove('hidden');
+                document.getElementById('gameOverMenu').classList.add('hidden');
+                document.getElementById('pauseMenu').classList.add('hidden');
+                document.getElementById('scoreDisplay').style.display = 'none';
+                this.audioManager.stopBGM();
+            }
+
+            gameOver() {
+                this.state = GameState.GAME_OVER;
+                this.audioManager.stopBGM();
+                this.audioManager.playGameOver();
+
+                if (this.score > this.highScore) {
+                    this.highScore = this.score;
+                    this.saveHighScore();
+                }
+
+                document.getElementById('finalScore').textContent = this.score;
+                document.getElementById('finalHighScore').textContent = this.highScore;
+                document.getElementById('gameOverMenu').classList.remove('hidden');
+            }
+
+            gameLoop(currentTime) {
+                if (this.state !== GameState.PLAYING) return;
+
+                const deltaTime = currentTime - this.lastTime;
+                this.lastTime = currentTime;
+
+                this.update(deltaTime);
+                this.render();
+
+                requestAnimationFrame((time) => this.gameLoop(time));
+            }
+
+            update(deltaTime) {
+                // 更新玩家
+                this.player.update(deltaTime);
+
+                // 增加速度
+                if (this.speed < CONFIG.MAX_SPEED) {
+                    this.speed += CONFIG.SPEED_INCREMENT * deltaTime;
+                }
+
+                // 增加距离和分数
+                this.distance += this.speed;
+                this.score = Math.floor(this.distance / 10);
+
+                // 生成障碍物
+                if (Math.random() < 0.02) {
+                    this.spawnObstacle();
+                }
+
+                // 生成金币
+                if (Math.random() < 0.03) {
+                    this.spawnCoin();
+                }
+
+                // 更新障碍物
+                this.obstacles.forEach(obstacle => {
+                    obstacle.update(this.speed);
+
+                    if (obstacle.checkCollision(this.player)) {
+                        this.audioManager.playCrash();
+                        this.gameOver();
+                    }
+
+                    if (obstacle.z < -100) {
+                        obstacle.passed = true;
+                    }
+                });
+
+                // 移除屏幕外的障碍物
+                this.obstacles = this.obstacles.filter(o => o.z > -200);
+
+                // 更新金币
+                this.coins.forEach(coin => {
+                    coin.update(this.speed, deltaTime);
+
+                    if (coin.checkCollection(this.player)) {
+                        this.score += CONFIG.COIN_VALUE;
+                        this.audioManager.playCoin();
+                        this.updateScoreDisplay();
+                    }
+                });
+
+                // 移除屏幕外或已收集的金币
+                this.coins = this.coins.filter(c => c.z > -200 && !c.collected);
+
+                this.updateScoreDisplay();
+            }
+
+            spawnObstacle() {
+                const minZ = 1000;
+                const lane = Math.floor(Math.random() * CONFIG.LANE_COUNT);
+                const types = ['barrier', 'beam', 'pit'];
+                const type = types[Math.floor(Math.random() * types.length)];
+
+                // 确保不与现有障碍物重叠
+                const tooClose = this.obstacles.some(o =>
+                    o.z > minZ - 200 && o.z < minZ + 200 && o.lane === lane
+                );
+
+                if (!tooClose) {
+                    this.obstacles.push(new Obstacle(minZ, lane, type));
+                }
+            }
+
+            spawnCoin() {
+                const minZ = 800;
+                const lane = Math.floor(Math.random() * CONFIG.LANE_COUNT);
+
+                // 确保不与现有金币重叠
+                const tooClose = this.coins.some(c =>
+                    c.z > minZ - 100 && c.z < minZ + 100 && c.lane === lane
+                );
+
+                if (!tooClose) {
+                    this.coins.push(new Coin(minZ, lane));
+                }
+            }
+
+            render() {
+                const ctx = this.ctx;
+                const W = this.canvas.width;
+                const H = this.canvas.height;
+
+                // 清空画布
+                ctx.clearRect(0, 0, W, H);
+
+                // 绘制背景（天空渐变）
+                const skyGradient = ctx.createLinearGradient(0, 0, 0, CONFIG.HORIZON_Y);
+                skyGradient.addColorStop(0, '#87CEEB');
+                skyGradient.addColorStop(1, '#E0F7FA');
+                ctx.fillStyle = skyGradient;
+                ctx.fillRect(0, 0, W, CONFIG.HORIZON_Y);
+
+                // 绘制地面（透视效果）
+                const groundGradient = ctx.createLinearGradient(0, CONFIG.HORIZON_Y, 0, H);
+                groundGradient.addColorStop(0, '#8BC34A');
+                groundGradient.addColorStop(1, '#689F38');
+                ctx.fillStyle = groundGradient;
+                ctx.fillRect(0, CONFIG.HORIZON_Y, W, H - CONFIG.HORIZON_Y);
+
+                // 绘制跑道（透视线条）
+                this.drawTrack(ctx, W, H);
+
+                // 绘制金币
+                this.coins.forEach(coin => {
+                    this.drawCoin(ctx, coin);
+                });
+
+                // 绘制障碍物
+                this.obstacles.forEach(obstacle => {
+                    this.drawObstacle(ctx, obstacle);
+                });
+
+                // 绘制玩家
+                this.drawPlayer(ctx);
+            }
+
+            drawTrack(ctx, W, H) {
+                // 跑道边界
+                ctx.strokeStyle = '#FFF';
+                ctx.lineWidth = 3;
+
+                // 左边界
+                ctx.beginPath();
+                ctx.moveTo(W / 2, CONFIG.HORIZON_Y);
+                ctx.lineTo(100, H);
+                ctx.stroke();
+
+                // 右边界
+                ctx.beginPath();
+                ctx.moveTo(W / 2, CONFIG.HORIZON_Y);
+                ctx.lineTo(W - 100, H);
+                ctx.stroke();
+
+                // 车道分隔线
+                ctx.setLineDash([20, 20]);
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+                ctx.lineWidth = 2;
+
+                for (let i = 0; i < 2; i++) {
+                    const offsetX = (i - 0.5) * 40;
+                    ctx.beginPath();
+                    ctx.moveTo(W / 2 + offsetX, CONFIG.HORIZON_Y);
+                    ctx.lineTo(W / 2 + offsetX * 10, H);
+                    ctx.stroke();
+                }
+
+                ctx.setLineDash([]);
+            }
+
+            drawPlayer(ctx) {
+                const player = this.player;
+                const scale = CONFIG.FOCAL_LENGTH / (CONFIG.FOCAL_LENGTH + player.z);
+
+                const screenX = this.canvas.width / 2 + player.x * scale;
+                const screenY = CONFIG.HORIZON_Y + 100 + player.y * scale;
+                const size = player.width * scale;
+
+                // 绘制玩家（简化为一个矩形）
+                ctx.fillStyle = '#FF5722';
+                ctx.fillRect(
+                    screenX - size / 2,
+                    screenY - player.height * scale,
+                    size,
+                    player.height * scale
+                );
+
+                // 玩家头部
+                ctx.fillStyle = '#FFC107';
+                ctx.beginPath();
+                ctx.arc(screenX, screenY - player.height * scale - 5, size / 3, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            drawObstacle(ctx, obstacle) {
+                const scale = CONFIG.FOCAL_LENGTH / (CONFIG.FOCAL_LENGTH + obstacle.z);
+                const x = this.canvas.width / 2 + (obstacle.lane - 1) * CONFIG.LANE_WIDTH * scale;
+                const y = CONFIG.HORIZON_Y + 100;
+                const size = obstacle.width * scale;
+
+                ctx.fillStyle = obstacle.type === 'pit' ? '#5D4037' : '#F44336';
+
+                if (obstacle.type === 'beam') {
+                    // 横梁
+                    ctx.fillRect(x - size / 2, y - 60, size, 20);
+                } else if (obstacle.type === 'pit') {
+                    // 坑洞
+                    ctx.fillStyle = '#3E2723';
+                    ctx.beginPath();
+                    ctx.ellipse(x, y + 10, size / 2, size / 4, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                } else {
+                    // 路障
+                    ctx.fillRect(x - size / 2, y - obstacle.height * scale, size, obstacle.height * scale);
+                }
+            }
+
+            drawCoin(ctx, coin) {
+                const scale = CONFIG.FOCAL_LENGTH / (CONFIG.FOCAL_LENGTH + coin.z);
+                const x = this.canvas.width / 2 + (coin.lane - 1) * CONFIG.LANE_WIDTH * scale;
+                const y = CONFIG.HORIZON_Y + 100;
+                const size = coin.size * scale;
+
+                ctx.fillStyle = '#FFD700';
+                ctx.strokeStyle = '#FFA000';
+                ctx.lineWidth = 2;
+
+                ctx.beginPath();
+                ctx.ellipse(x, y, size, size * 0.3, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+            }
+
+            updateScoreDisplay() {
+                document.getElementById('currentScore').textContent = this.score;
+                document.getElementById('highScore').textContent = this.highScore;
+            }
+
+            loadHighScore() {
+                const saved = localStorage.getItem('templeRunnerHighScore');
+                return saved ? parseInt(saved) : 0;
+            }
+
+            saveHighScore() {
+                localStorage.setItem('templeRunnerHighScore', this.highScore.toString());
+            }
+        }
+
+        // ==================== 初始化游戏 ====================
+        const game = new Game();
+    </script>
+</body>
+</html>
